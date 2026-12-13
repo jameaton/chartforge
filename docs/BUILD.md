@@ -59,8 +59,13 @@ After changing the code, rebuild from step 1. After changing only the ribbon, re
 
 ## Smoke test in PowerPoint
 
-1. Open a presentation in Normal view and click **Chart library**. Check that a new slide follows the current slide and contains six labelled sample charts without overlaps.
+1. Open a presentation in Normal view and click **Chart library**. Check that a new slide follows the current slide and contains seven labelled sample charts without overlaps.
 2. On each example, use **Edit data**, change a value, and click **Update**. Resize the chart group and click **Update** again. Check that the chart keeps its type, new data, and resized bounds.
 3. Apply **Forest** to a column chart, a waterfall, and a Gantt. Check that the bars change colour and that the column chart's legend matches its series. Switch one chart back to **Classic**.
 4. Change a chart's font, number format, and label settings. Copy its style and apply it to a chart in another open presentation. Check the target's formatting and confirm that its data, chart type, and growth arrow stay in place.
 5. Save and reopen the target presentation. Select the styled chart and click **Update**. Check that its applied style survives.
+6. Switch a column chart with positive, negative and zero values to **Horizontal bar** and back. Verify that the same data and series colours carry across.
+7. Add a target above the highest value on a stacked chart, then try zero and a negative target. Update the chart and check that the target remains in range. Remove it and check that the chart rescales.
+8. Save a named style, quit PowerPoint, and apply the style to another chart after restarting. Check that different styles remain independently selectable.
+9. Copy a range with headers from Excel and use **Paste from Excel**. Check that the chart is editable and that there is no leftover table. Repeat with clipboard content that cannot be pasted as a table and check that the slide is unchanged.
+10. On a Gantt with dates around today, try blank, 0%, 50%, and 100% completion values. Toggle the Today line, then save and reopen the chart and click **Update**. Check that progress and the Today setting persist.

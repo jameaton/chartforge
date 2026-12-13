@@ -20,6 +20,8 @@ Private Const BLUE400 As String = "#4D7ECF"
 Private Const BLUE300 As String = "#99B5E3"
 Private Const BLUE700 As String = "#00358C"
 
+Private Const SERIES_TARGET As String = "#9A3600"
+
 Private Const DEFAULT_FONT As String = "IBM Plex Sans"
 
 Private Type ChartOpts
@@ -38,6 +40,9 @@ Private Type ChartOpts
     fontSize As Double
     fontName As String
     palette As String
+    hasTarget As Boolean
+    target As Double
+    showToday As Boolean
 End Type
 
 ' ---- Drawing state (set per chart) -------------------------------------
@@ -57,6 +62,7 @@ Private gN As Long, gM As Long
 Private gCats() As String, gCatText() As String, gSerNames() As String
 Private gV() As Double, gHas() As Boolean, gIsE() As Boolean, gWidths() As Double
 Private gTaskName() As String, gStart() As Double, gEnd() As Double, gHasEnd() As Boolean
+Private gProgress() As Double
 Private gDates As Boolean
 Private gLabelW As Double, gTMin As Double, gTMax As Double
 Private gTickT() As Double, gTickL() As String, gNT As Long, gEndT As Double
@@ -190,13 +196,14 @@ End Function
 
 Private Function GridKey(ByVal t As String) As String
     Select Case t
-        Case "stacked", "clustered", "percent": GridKey = "column"
+        Case "stacked", "clustered", "percent", "bar": GridKey = "column"
         Case Else: GridKey = t
     End Select
 End Function
 
 Private Function TypeLabel(ByVal t As String) As String
     Select Case t
+        Case "bar": TypeLabel = "Horizontal bar"
         Case "stacked": TypeLabel = "Stacked"
         Case "clustered": TypeLabel = "Clustered"
         Case "percent": TypeLabel = "100%"
@@ -304,9 +311,9 @@ Private Function SampleGrid(ByVal t As String) As Variant
                 "GSK|20|18|5|6|8^" & _
                 "Other|45|22|30|12|16")
         Case "gantt"
-            SampleGrid = ParseGridText("Task|Start|End^" & _
-                "Phase I|2026-01-01|2026-06-30^" & _
-                "Phase II|2026-05-01|2027-03-31^" & _
+            SampleGrid = ParseGridText("Task|Start|End|Complete^" & _
+                "Phase I|2026-01-01|2026-06-30|100%^" & _
+                "Phase II|2026-05-01|2027-03-31|50%^" & _
                 "Phase III|2027-02-01|2028-06-30^" & _
                 "Filing|2028-09-01|^" & _
                 "Approval|2029-03-01|")
@@ -334,6 +341,7 @@ Private Sub ParseFor(ByVal t As String, g As Variant)
         ReDim gStart(1 To nR)
         ReDim gEnd(1 To nR)
         ReDim gHasEnd(1 To nR)
+        ReDim gProgress(1 To nR)
         For r = 2 To nR
             d1 = False
             d2 = False
@@ -343,6 +351,13 @@ Private Sub ParseFor(ByVal t As String, g As Variant)
                 gStart(gM) = st
                 gHasEnd(gM) = ParseTime(GCell(tg, r, 3), en, d2)
                 If gHasEnd(gM) Then gEnd(gM) = en Else gEnd(gM) = st
+                gProgress(gM) = -1
+                txt = GCell(tg, r, 4)
+                If txt <> "" Then
+                    If Not ParseNum(txt, v) Then Err.Raise vbObjectError + 14, , "Invalid completion in row " & r & "."
+                    If v < 0 Or v > 100 Then Err.Raise vbObjectError + 14, , "Completion must be 0 to 100 in row " & r & "."
+                    gProgress(gM) = v / 100
+                End If
                 If d1 Or d2 Then gDates = True
             End If
         Next
@@ -728,7 +743,10 @@ Private Sub LayoutColumns(o As ChartOpts)
 
     slot = gW / n
     CategoryLabels slot, fs, catSize, catH
+    Dim showTarget As Boolean
+    showTarget = o.hasTarget And (kind = "stacked" Or kind = "clustered")
     gTop = legendH + arrowH + topH
+    If showTarget Then gTop = gTop + fs + 4
     gBottom = gH - catH
     If gBottom - gTop < 1 Then gBottom = gTop + 1
 
@@ -750,6 +768,11 @@ Private Sub LayoutColumns(o As ChartOpts)
         Next
     End If
     If gMax = gMin Then gMax = gMin + 1
+
+    If showTarget Then
+        gMax = Mx(gMax, o.target)
+        gMin = Mn(gMin, o.target)
+    End If
 
     barW = slot * 0.65
     ReDim colTop(1 To n)
@@ -834,6 +857,12 @@ Private Sub LayoutColumns(o As ChartOpts)
         AddText slot * (i - 1), gBottom + 3, slot, catH - 4, gCatText(i), catSize, GRAY1
     Next
     If legendH > 0 Then LegendRow fs
+    If showTarget Then
+        yt = YV(o.target)
+        AddLn 0, yt, gW, yt, SERIES_TARGET, 1.25, True
+        lbl = "Target " & Fmt(o.target, o.prefix, o.suffix, dec)
+        AddText 2, yt - fs - 3, gW - 4, fs + 2, lbl, FitSize(Len(lbl), gW - 4, fs), SERIES_TARGET, "r", True
+    End If
 
     If hasArrow Then
         Dim va As Double, vb As Double, xa As Double, xb As Double
@@ -852,6 +881,69 @@ Private Sub LayoutColumns(o As ChartOpts)
         xb = (aTo - 0.5) * slot
         ArrowPrims xa, xb, colTop(aFrom) - 2, colTop(aTo) - 2, legendH + arrowH / 2, lbl, fs
     End If
+End Sub
+
+Private Function BarX(ByVal value As Double, ByVal leftEdge As Double, ByVal rightEdge As Double) As Double
+    BarX = leftEdge + (value - gMin) / (gMax - gMin) * (rightEdge - leftEdge)
+End Function
+
+Private Sub LayoutBars(o As ChartOpts)
+    Dim i As Long, s As Long, dec As Long, fs As Double, labelW As Double
+    Dim plotL As Double, plotR As Double, zeroX As Double, endX As Double, value As Double
+    Dim rowH As Double, barH As Double, legendH As Double, y As Double
+    Dim valueW As Double, valueX As Double, align As String, label As String
+
+    fs = o.fontSize
+    dec = Decimals(o)
+    gMin = 0
+    gMax = 0
+    For i = 1 To gN
+        labelW = Mx(labelW, TextW(gCats(i), fs) + 4)
+        For s = 1 To gM
+            gMin = Mn(gMin, gV(s, i))
+            gMax = Mx(gMax, gV(s, i))
+            If o.labels And gHas(s, i) Then
+                label = Fmt(gV(s, i), o.prefix, o.suffix, dec)
+                valueW = Mx(valueW, TextW(label, fs) + 4)
+            End If
+        Next
+    Next
+    If gMax = gMin Then gMax = 1
+    labelW = Mn(labelW, gW * 0.28)
+    valueW = Mn(valueW, gW * 0.18)
+    plotL = labelW + 4
+    If gMin < 0 Then plotL = plotL + valueW
+    plotR = gW - valueW
+    zeroX = BarX(0, plotL, plotR)
+    If o.legend And gM > 1 Then
+        LegendRow fs
+        legendH = fs + 10
+    End If
+    rowH = Mx(1, gH - legendH) / gN
+    barH = rowH * 0.72 / gM
+    AddLn zeroX, legendH, zeroX, gH, BLACK, 0.75
+    For i = 1 To gN
+        y = legendH + (i - 1) * rowH
+        AddText 0, y, labelW, rowH, gCats(i), FitSize(Len(gCats(i)), labelW, fs), GRAY1, "r"
+        For s = 1 To gM
+            If gHas(s, i) Then
+                value = gV(s, i)
+                endX = BarX(value, plotL, plotR)
+                y = legendH + (i - 1) * rowH + rowH * 0.14 + (s - 1) * barH
+                If value <> 0 Then AddRect Mn(endX, zeroX), y, Abs(endX - zeroX), barH, SeriesColor(s)
+                If o.labels Then
+                    label = Fmt(value, o.prefix, o.suffix, dec)
+                    valueX = endX + 2
+                    align = "l"
+                    If value < 0 Then
+                        valueX = endX - valueW
+                        align = "r"
+                    End If
+                    AddText valueX, y, valueW - 2, barH, label, FitSize(Len(label), valueW - 2, fs), BLACK, align
+                End If
+            End If
+        Next
+    Next
 End Sub
 
 Private Sub LayoutWaterfall(o As ChartOpts)
@@ -1135,10 +1227,25 @@ Private Sub LayoutGantt(o As ChartOpts)
         Else
             xa = GX(Mn(gStart(r), gEnd(r)))
             xb = GX(Mx(gStart(r), gEnd(r)))
-            AddRect xa, top + rowH * 0.22, Mx(1, xb - xa), rowH * 0.56, SeriesColor(1)
+            If gProgress(r) >= 0 Then
+                AddRect xa, top + rowH * 0.22, Mx(1, xb - xa), rowH * 0.56, SeriesColor(2)
+                If gProgress(r) > 0 Then
+                    AddRect xa, top + rowH * 0.22, (xb - xa) * gProgress(r), rowH * 0.56, SeriesColor(1)
+                End If
+            Else
+                AddRect xa, top + rowH * 0.22, Mx(1, xb - xa), rowH * 0.56, SeriesColor(1)
+            End If
         End If
         If r < gM Then AddLn 0, top + rowH, gW, top + rowH, GRAY3, 0.5
     Next
+    If o.showToday And gDates Then
+        If CDbl(Date) >= gTMin And CDbl(Date) <= gTMax Then
+            xa = GX(CDbl(Date))
+            d = Mn(48, gW - gLabelW)
+            AddLn xa, headerH, xa, gH, SERIES_TARGET, 1.25, True
+            AddText Mn(xa, gW - d), headerH, d, fs + 2, "Today", fs, SERIES_TARGET, "l", True
+        End If
+    End If
 End Sub
 
 ' ========================================================================
@@ -1200,6 +1307,8 @@ Private Sub SaveChart(ByVal grp As Shape, g As Variant, o As ChartOpts)
     grp.Tags.Add "AFFS", CStr(o.fontSize)
     grp.Tags.Add "AFFONT", o.fontName
     grp.Tags.Add "AFPALETTE", o.palette
+    If o.hasTarget Then grp.Tags.Add "AFTARGETVALUE", Trim$(Str$(o.target))
+    If o.showToday Then grp.Tags.Add "AFTODAY", "1"
     SetLongTag grp, "AFGRID", SerializeGrid(g)
 End Sub
 
@@ -1229,6 +1338,11 @@ Private Function LoadOpts(ByVal shp As Shape) As ChartOpts
         Case "forest": o.palette = "forest"
         Case "monochrome": o.palette = "monochrome"
     End Select
+    If shp.Tags("AFTARGETVALUE") <> "" Then
+        o.hasTarget = True
+        o.target = Val(shp.Tags("AFTARGETVALUE"))
+    End If
+    o.showToday = (shp.Tags("AFTODAY") = "1")
     LoadOpts = o
 End Function
 
@@ -1309,6 +1423,7 @@ Private Function DrawChart(ByVal sld As Slide, g As Variant, o As ChartOpts, ByV
 
     ParseFor o.chartType, g
     Select Case o.chartType
+        Case "bar": LayoutBars o
         Case "waterfall": LayoutWaterfall o
         Case "mekko": LayoutMekko o
         Case "gantt": LayoutGantt o
@@ -1431,6 +1546,58 @@ Private Function SelectedChart() As Shape
     End If
 End Function
 
+Private Sub ApplyStyle(o As ChartOpts, style As ChartOpts)
+    o.palette = style.palette
+    o.fontName = style.fontName
+    o.labels = style.labels
+    o.totals = style.totals
+    o.legend = style.legend
+    o.decimals = style.decimals
+    o.prefix = style.prefix
+    o.suffix = style.suffix
+End Sub
+
+' Keep each named style in a single per-user VBA setting.
+Private Function NamedStyle(o As ChartOpts, ByVal name As String, ByVal save As Boolean) As Boolean
+    Dim stored As String, fields As Variant, key As String
+    If Len(name) > 64 Or InStr(name, ChrW(92)) > 0 Or InStr(name, "=") > 0 Or _
+            InStr(name, vbCr) > 0 Or InStr(name, vbLf) > 0 Then
+        MsgBox "Use a name up to 64 characters without backslashes, equals signs or line breaks.", vbExclamation, "ChartForge"
+        Exit Function
+    End If
+    key = LCase$(name)
+    stored = GetSetting("ChartForge", "Styles", key, "")
+    If save Then
+        If stored <> "" Then
+            If MsgBox("Replace the style " & name & "?", vbQuestion Or vbYesNo, "ChartForge") <> vbYes Then Exit Function
+        End If
+        stored = Join(Array("1", Esc(o.palette), Esc(o.fontName), BoolTag(o.labels), BoolTag(o.totals), _
+            BoolTag(o.legend), CStr(o.decimals), Esc(o.prefix), Esc(o.suffix)), "|")
+        SaveSetting "ChartForge", "Styles", key, stored
+        MsgBox "Saved style " & name & ".", vbInformation, "ChartForge"
+        Exit Function
+    End If
+    If stored = "" Then
+        MsgBox "Style not found: " & name, vbInformation, "ChartForge"
+        Exit Function
+    End If
+    fields = Split(stored, "|")
+    If UBound(fields) <> 8 Then
+        MsgBox "Style not found: " & name, vbInformation, "ChartForge"
+        Exit Function
+    End If
+    If fields(0) <> "1" Then Exit Function
+    o.palette = Unesc(fields(1))
+    o.fontName = Unesc(fields(2))
+    o.labels = (fields(3) = "1")
+    o.totals = (fields(4) = "1")
+    o.legend = (fields(5) = "1")
+    o.decimals = Val(fields(6))
+    o.prefix = Unesc(fields(7))
+    o.suffix = Unesc(fields(8))
+    NamedStyle = True
+End Function
+
 Private Sub ChangeOpt(ByVal what As String)
     Dim shp As Shape, o As ChartOpts, s As String, parts As Variant
     On Error GoTo Fail
@@ -1442,7 +1609,7 @@ Private Sub ChangeOpt(ByVal what As String)
     o = LoadOpts(shp)
     Select Case what
         Case "cagr", "pct", "diff", "none", "range"
-            If GridKey(o.chartType) <> "column" Then
+            If GridKey(o.chartType) <> "column" Or o.chartType = "bar" Then
                 MsgBox "Growth arrows work on Stacked, Clustered and 100% charts.", vbInformation, "ChartForge"
                 Exit Sub
             End If
@@ -1458,6 +1625,26 @@ Private Sub ChangeOpt(ByVal what As String)
             Else
                 o.arrowMode = what
             End If
+        Case "target", "clearTarget"
+            If o.chartType <> "stacked" And o.chartType <> "clustered" Then
+                MsgBox "Select a Stacked or Clustered chart for a target line.", vbInformation, "ChartForge"
+                Exit Sub
+            End If
+            If what = "target" Then
+                s = InputBox("Enter a benchmark in the chart's units.", "Target line", Trim$(Str$(o.target)))
+                If Trim$(s) = "" Then Exit Sub
+                If Not ParseNum(s, o.target) Then
+                    MsgBox "Enter a numeric target.", vbExclamation, "ChartForge"
+                    Exit Sub
+                End If
+            End If
+            o.hasTarget = (what = "target")
+        Case "today"
+            If o.chartType <> "gantt" Then
+                MsgBox "Select a Gantt chart first.", vbInformation, "ChartForge"
+                Exit Sub
+            End If
+            o.showToday = Not o.showToday
         Case "labels": o.labels = Not o.labels
         Case "totals": o.totals = Not o.totals
         Case "legend": o.legend = Not o.legend
@@ -1484,14 +1671,11 @@ Private Sub ChangeOpt(ByVal what As String)
                 MsgBox "Choose Copy chart style on a source chart first.", vbInformation, "ChartForge"
                 Exit Sub
             End If
-            o.palette = gCopiedStyle.palette
-            o.fontName = gCopiedStyle.fontName
-            o.labels = gCopiedStyle.labels
-            o.totals = gCopiedStyle.totals
-            o.legend = gCopiedStyle.legend
-            o.decimals = gCopiedStyle.decimals
-            o.prefix = gCopiedStyle.prefix
-            o.suffix = gCopiedStyle.suffix
+            ApplyStyle o, gCopiedStyle
+        Case "savePreset", "loadPreset"
+            s = Trim$(InputBox("Enter the style name.", "Named style"))
+            If s = "" Then Exit Sub
+            If Not NamedStyle(o, s, what = "savePreset") Then Exit Sub
     End Select
     RedrawChart shp, LoadGrid(shp), o
     Exit Sub
@@ -1516,9 +1700,9 @@ Public Sub AF_ChartLibrary(control As IRibbonControl)
     margin = 18 * scale
     gap = 14 * scale
     titleH = 20 * scale
-    w = (pres.PageSetup.SlideWidth - 2 * margin - 2 * gap) / 3
+    w = (pres.PageSetup.SlideWidth - 2 * margin - 3 * gap) / 4
     h = (pres.PageSetup.SlideHeight - 2 * margin - gap) / 2 - titleH
-    types = Array("stacked", "clustered", "percent", "waterfall", "mekko", "gantt")
+    types = Array("stacked", "clustered", "percent", "bar", "waterfall", "mekko", "gantt")
 
     Set library = pres.Slides.Add(source.SlideIndex + 1, ppLayoutBlank)
     library.FollowMasterBackground = msoFalse
@@ -1527,8 +1711,8 @@ Public Sub AF_ChartLibrary(control As IRibbonControl)
     library.DisplayMasterShapes = msoFalse
     For i = LBound(types) To UBound(types)
         t = types(i)
-        x = margin + (i Mod 3) * (w + gap)
-        y = margin + (i \ 3) * (h + titleH + gap)
+        x = margin + (i Mod 4) * (w + gap)
+        y = margin + (i \ 4) * (h + titleH + gap)
         Set title = library.Shapes.AddTextbox(msoTextOrientationHorizontal, x, y, w, titleH)
         With title.TextFrame
             .MarginLeft = 0
@@ -1574,6 +1758,66 @@ End Sub
 
 Public Sub AF_ApplyStyle(control As IRibbonControl)
     ChangeOpt "applyStyle"
+End Sub
+
+Public Sub AF_Bar(control As IRibbonControl)
+    RunType "bar"
+End Sub
+
+Public Sub AF_Target(control As IRibbonControl)
+    ChangeOpt "target"
+End Sub
+
+Public Sub AF_ClearTarget(control As IRibbonControl)
+    ChangeOpt "clearTarget"
+End Sub
+
+Public Sub AF_Today(control As IRibbonControl)
+    ChangeOpt "today"
+End Sub
+
+Public Sub AF_SavePreset(control As IRibbonControl)
+    ChangeOpt "savePreset"
+End Sub
+
+Public Sub AF_LoadPreset(control As IRibbonControl)
+    ChangeOpt "loadPreset"
+End Sub
+
+Public Sub AF_PasteExcel(control As IRibbonControl)
+    Dim sld As Slide, pasted As ShapeRange, grp As Shape, o As ChartOpts
+    Dim t As String, g As Variant, msg As String
+    t = LCase$(Trim$(InputBox("Choose stacked, clustered, percent, bar, waterfall, mekko or gantt.", _
+        "Chart type for copied Excel cells", "stacked")))
+    Select Case t
+        Case "": Exit Sub
+        Case "stacked", "clustered", "percent", "bar", "waterfall", "mekko", "gantt"
+        Case Else
+            MsgBox "Enter one of the listed chart types.", vbInformation, "ChartForge"
+            Exit Sub
+    End Select
+    On Error GoTo Fail
+    Set sld = CurrentSlide()
+    Set pasted = sld.Shapes.PasteSpecial(DataType:=ppPasteHTML)
+    If pasted.Count <> 1 Then GoTo InvalidPaste
+    If pasted(1).HasTable <> msoTrue Then GoTo InvalidPaste
+    g = TableGrid(pasted(1))
+    pasted.Delete
+    Set pasted = Nothing
+    o = DefaultOpts(t)
+    o.width = Mn(o.width, ActivePresentation.PageSetup.SlideWidth * 0.9)
+    o.height = Mn(o.height, ActivePresentation.PageSetup.SlideHeight * 0.9)
+    Set grp = DrawChart(sld, g, o, (ActivePresentation.PageSetup.SlideWidth - o.width) / 2, _
+        (ActivePresentation.PageSetup.SlideHeight - o.height) / 2)
+    SelectShape grp
+    Exit Sub
+InvalidPaste:
+    Err.Raise vbObjectError + 41, , "The copied range did not paste as a PowerPoint table."
+Fail:
+    msg = Err.Description
+    On Error Resume Next
+    If Not pasted Is Nothing Then pasted.Delete
+    MsgBox msg & vbCrLf & "Copy an Excel cell range with headers and try again.", vbExclamation, "ChartForge"
 End Sub
 
 Public Sub AF_Stacked(control As IRibbonControl)

@@ -17,6 +17,7 @@ ChartForge is a PowerPoint add-in (`.ppam`) written in VBA. It needs no server, 
 | **Stacked** | Column totals and composition, with totals above each column |
 | **Clustered** | Side-by-side comparison of series |
 | **100%** | Share of each column, labelled in percentages |
+| **Horizontal bar** | Compare series across categories with room for long labels |
 | **Waterfall** | Bridges from a start value to an end value; type `e` for a computed running total |
 | **Mekko** | Variable-width 100% columns, e.g. market size × market share |
 | **Gantt** | Timelines with bars and milestones; month, quarter or year scale chosen automatically |
@@ -49,13 +50,21 @@ Clicking a different column type (**Clustered**, **100%**) while a chart is sele
 
 ## Chart library and styles
 
-Click **Chart library** to insert a slide after the current slide with editable examples of all six chart types. Select any example and use **Edit data** and **Update** to try it with your own values, or copy the chart to another slide.
+Click **Chart library** to insert a slide after the current slide with editable examples of all seven chart types. Select any example and use **Edit data** and **Update** to try it with your own values, or copy the chart to another slide.
 
 Use **Palette** to apply Classic, Forest, or Monochrome to a selected chart. To reuse a customised style, select its chart and click **Copy chart style**, then select a chart in this or another open presentation and click **Apply copied style**. This transfers the palette, font family, number formatting, and visibility settings for values, totals, and legends. The target keeps its data, chart type, dimensions, and growth arrow settings. Applied styles are saved with their charts. The copied style is available during the current add-in session.
 
+To keep a style between PowerPoint sessions, select a chart and click **Save named style**. Use **Apply named style** and enter the same name on another chart. Names are case-insensitive and presets are saved for your account on that computer.
+
+## Import and annotate
+
+- Copy a cell range with headers in Excel, then choose **Paste from Excel** in PowerPoint and enter the chart type. PowerPoint must be able to paste the copied range as an HTML table.
+- For a **Stacked** or **Clustered** chart, use **Target line** to enter a benchmark in the chart's units. **Remove target** clears the line.
+- In a **Gantt** datasheet, add an optional fourth column, **Complete**. Enter values from `0` to `100`, with an optional percent sign. On date-based timelines, **Toggle Today line** shows today's date when it falls inside the plotted range. Use **Update** to refresh it.
+
 ## Datasheet layouts
 
-**Stacked, Clustered, 100%.** Categories across the top, one row per series:
+**Stacked, Clustered, 100%, Horizontal bar.** Categories across the top, one row per series:
 
 |  | 2022 | 2023 | 2024 |
 |---|---|---|---|
