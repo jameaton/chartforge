@@ -10,6 +10,9 @@
           <button id="afMekko" label="Mekko" size="large" imageMso="ChartTypeAllInsertDialog" onAction="AF_Mekko" screentip="Mekko chart" supertip="The first data row sets column widths; the rows below split each column."/>
           <button id="afGantt" label="Gantt" size="large" imageMso="ChartTypeLineInsertGallery" onAction="AF_Gantt" screentip="Gantt chart" supertip="Dates as YYYY-MM-DD or DD/MM/YYYY. Leave End blank for a milestone."/>
         </group>
+        <group id="afLibrary" label="Library">
+          <button id="afLibrarySlide" label="Chart library" size="large" imageMso="SlideNew" onAction="AF_ChartLibrary" screentip="Insert a slide with six editable sample charts"/>
+        </group>
         <group id="afData" label="Data">
           <button id="afEdit" label="Edit data" size="large" imageMso="TableInsert" onAction="AF_EditData" screentip="Edit data" supertip="Opens the selected chart's datasheet as a table."/>
           <button id="afUpdate" label="Update" size="large" imageMso="Refresh" onAction="AF_Update" screentip="Update chart" supertip="Redraws the selected chart, or applies the selected datasheet. Use after resizing a chart."/>
@@ -29,6 +32,15 @@
           <button id="afDecLess" label="Fewer decimals" onAction="AF_DecLess"/>
           <button id="afNumFmt" label="Prefix/suffix..." onAction="AF_NumberFormat"/>
           <button id="afFont" label="Switch font" onAction="AF_Font" screentip="Toggle between IBM Plex Sans and Calibri"/>
+        </group>
+        <group id="afStyles" label="Styles">
+          <menu id="afPalettes" label="Palette">
+            <button id="afClassic" label="Classic" onAction="AF_ClassicPalette"/>
+            <button id="afForest" label="Forest" onAction="AF_ForestPalette"/>
+            <button id="afMonochrome" label="Monochrome" onAction="AF_MonochromePalette"/>
+          </menu>
+          <button id="afCopyStyle" label="Copy chart style" onAction="AF_CopyStyle"/>
+          <button id="afApplyStyle" label="Apply copied style" onAction="AF_ApplyStyle"/>
         </group>
       </tab>
     </tabs>

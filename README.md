@@ -47,6 +47,12 @@ A **ChartForge** tab appears on the ribbon.
 
 Clicking a different column type (**Clustered**, **100%**) while a chart is selected switches it, and the data is kept.
 
+## Chart library and styles
+
+Click **Chart library** to insert a slide after the current slide with editable examples of all six chart types. Select any example and use **Edit data** and **Update** to try it with your own values, or copy the chart to another slide.
+
+Use **Palette** to apply Classic, Forest, or Monochrome to a selected chart. To reuse a customised style, select its chart and click **Copy chart style**, then select a chart in this or another open presentation and click **Apply copied style**. This transfers the palette, font family, number formatting, and visibility settings for values, totals, and legends. The target keeps its data, chart type, dimensions, and growth arrow settings. Applied styles are saved with their charts. The copied style is available during the current add-in session.
+
 ## Datasheet layouts
 
 **Stacked, Clustered, 100%.** Categories across the top, one row per series:

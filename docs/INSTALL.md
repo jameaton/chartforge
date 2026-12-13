@@ -4,7 +4,13 @@ ChartForge is a single file, `ChartForge.ppam`. You load it once through PowerPo
 
 ## 1. Download
 
-Download **`ChartForge.ppam`** from the [latest release](../../../releases/latest). Keep it somewhere it won't be deleted, e.g. a `ChartForge` folder in Documents. PowerPoint loads it from that location each time.
+Check the [latest release](../../../releases/latest) for your platform.
+
+- **macOS DMG.** Open the disk image and run `ChartForge.pkg`. The package installs the add-in at `/Library/Application Support/ChartForge/ChartForge.ppam` and requires administrator approval. Eject the disk image after installation.
+- **Windows setup EXE.** Run the installer. It installs the add-in for your account at `%LOCALAPPDATA%\ChartForge\ChartForge.ppam`.
+- **Standalone PPAM.** Save `ChartForge.ppam` to a permanent folder such as `ChartForge` in Documents.
+
+Use the installed file in step 3 so PowerPoint can find it on future launches.
 
 ## 2. Allow add-in macros
 
@@ -39,14 +45,15 @@ A **ChartForge** tab now appears on the ribbon.
 
 1. **Tools → PowerPoint Add-ins…** (Mac) or **File → Options → Add-ins → Go…** (Windows).
 2. Select **ChartForge** and click **−** / **Remove**.
-3. Quit PowerPoint completely (**⌘Q** on Mac) and reopen it.
-4. Load the new `ChartForge.ppam` as above.
+3. Quit PowerPoint completely (**⌘Q** on Mac).
+4. Run the new installer, or replace the standalone `.ppam`.
+5. Reopen PowerPoint and load the updated `.ppam` as above.
 
 Charts made with an earlier version stay editable.
 
 ## Uninstalling
 
-Remove **ChartForge** from the Add-ins list as above, then delete the `.ppam` file. Existing charts remain in your decks as ordinary shapes.
+Remove **ChartForge** from the Add-ins list and quit PowerPoint. On Windows, if you installed using the setup EXE, uninstall ChartForge from **Settings → Apps**. For a Mac package or standalone installation, remove the installed `.ppam` from its location above. Existing charts remain in your decks as ordinary shapes.
 
 ## Troubleshooting
 

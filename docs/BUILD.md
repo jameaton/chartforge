@@ -27,6 +27,28 @@ This writes `ChartForge.ppam` next to the `.pptm`. The script:
 
 Load the result as described in [INSTALL.md](INSTALL.md).
 
+## Build native installers
+
+Use the `.ppam` built above as input on each platform. Run these commands from the repository root, replacing `1.2.3` with the release version.
+
+**macOS** uses the system `pkgbuild` and `hdiutil` tools.
+
+```bash
+python3 tools/build_installer.py /path/to/ChartForge.ppam 1.2.3
+```
+
+The output is `dist/ChartForge-1.2.3.dmg`, containing `ChartForge.pkg`.
+
+**Windows** needs Python 3 and Inno Setup 6. If `ISCC.exe` is on PATH, you can omit `--iscc`.
+
+```powershell
+py -3 tools/build_installer.py C:\path\to\ChartForge.ppam 1.2.3 --iscc "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+```
+
+The output is `dist\ChartForge-1.2.3-Setup.exe`.
+
+These commands produce unsigned installers. For public distribution, sign the macOS package and notarize the distribution with Apple, and Authenticode-sign the Windows setup executable. Before releasing, install and load the add-in on both platforms, run the PowerPoint smoke test below, then check upgrade and removal using [INSTALL.md](INSTALL.md).
+
 ## Making changes
 
 - **Chart behaviour:** edit `src/ChartForge.bas`. Layouts are in `LayoutColumns`, `LayoutWaterfall`, `LayoutMekko` and `LayoutGantt`; colours and the default font are constants at the top.
@@ -34,3 +56,11 @@ Load the result as described in [INSTALL.md](INSTALL.md).
 - Keep `src/ChartForge.bas` ASCII-only with CRLF line endings (`.gitattributes` enforces CRLF); the VBA importer is picky about both.
 
 After changing the code, rebuild from step 1. After changing only the ribbon, rerun step 2 on your existing `.pptm`.
+
+## Smoke test in PowerPoint
+
+1. Open a presentation in Normal view and click **Chart library**. Check that a new slide follows the current slide and contains six labelled sample charts without overlaps.
+2. On each example, use **Edit data**, change a value, and click **Update**. Resize the chart group and click **Update** again. Check that the chart keeps its type, new data, and resized bounds.
+3. Apply **Forest** to a column chart, a waterfall, and a Gantt. Check that the bars change colour and that the column chart's legend matches its series. Switch one chart back to **Classic**.
+4. Change a chart's font, number format, and label settings. Copy its style and apply it to a chart in another open presentation. Check the target's formatting and confirm that its data, chart type, and growth arrow stay in place.
+5. Save and reopen the target presentation. Select the styled chart and click **Update**. Check that its applied style survives.

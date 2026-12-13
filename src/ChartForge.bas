@@ -37,6 +37,7 @@ Private Type ChartOpts
     arrowTo As Long         ' 0 = last category
     fontSize As Double
     fontName As String
+    palette As String
 End Type
 
 ' ---- Drawing state (set per chart) -------------------------------------
@@ -45,6 +46,9 @@ Private gOX As Double, gOY As Double, gW As Double, gH As Double
 Private gNames() As String
 Private gCount As Long
 Private gFont As String
+Private gPalette As Variant
+Private gCopiedStyle As ChartOpts
+Private gHasCopiedStyle As Boolean
 Private gPrefix As String
 Private gTop As Double, gBottom As Double, gMax As Double, gMin As Double
 
@@ -95,10 +99,19 @@ Private Function ContrastText(ByVal hex As String) As String
     If 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 Then ContrastText = BLACK Else ContrastText = WHITE
 End Function
 
+Private Function PaletteColors(ByVal palette As String) As Variant
+    Select Case palette
+        Case "forest"
+            PaletteColors = Array("#176B55", "#80C4A9", "#775C3B", "#F1C453", "#184B42", "#B9A78C", "#368C70", BLACK)
+        Case "monochrome"
+            PaletteColors = Array("#303030", "#B5B5B5", "#5B5B5B", "#DFDFDF", "#444444", "#929292", "#787878", BLACK)
+        Case Else
+            PaletteColors = Array(BLUE500, BLUE300, GRAY1, YELLOW, BLUE700, GRAY2, BLUE400, BLACK)
+    End Select
+End Function
+
 Private Function SeriesColor(ByVal i As Long) As String
-    Dim p As Variant
-    p = Array(BLUE500, BLUE300, GRAY1, YELLOW, BLUE700, GRAY2, BLUE400, BLACK)
-    SeriesColor = p((i - 1) Mod 8)
+    SeriesColor = gPalette((i - 1) Mod (UBound(gPalette) + 1))
 End Function
 
 Private Function Fmt(ByVal v As Double, ByVal prefix As String, ByVal suffix As String, ByVal dec As Long) As String
@@ -897,9 +910,9 @@ Private Sub LayoutWaterfall(o As ChartOpts)
         yt = YV(Mx(fromV(i), toV(i)))
         hgt = Mx(0.75, YV(Mn(fromV(i), toV(i))) - yt)
         Select Case kindB(i)
-            Case "total": colr = BLUE500
-            Case "up": colr = BLUE300
-            Case Else: colr = GRAY2
+            Case "total": colr = SeriesColor(1)
+            Case "up": colr = SeriesColor(2)
+            Case Else: colr = SeriesColor(6)
         End Select
         AddRect x0, yt, barW, hgt, colr
         If o.labels Then
@@ -1122,7 +1135,7 @@ Private Sub LayoutGantt(o As ChartOpts)
         Else
             xa = GX(Mn(gStart(r), gEnd(r)))
             xb = GX(Mx(gStart(r), gEnd(r)))
-            AddRect xa, top + rowH * 0.22, Mx(1, xb - xa), rowH * 0.56, BLUE500
+            AddRect xa, top + rowH * 0.22, Mx(1, xb - xa), rowH * 0.56, SeriesColor(1)
         End If
         If r < gM Then AddLn 0, top + rowH, gW, top + rowH, GRAY3, 0.5
     Next
@@ -1146,6 +1159,7 @@ Private Function DefaultOpts(ByVal t As String) As ChartOpts
     o.arrowTo = 0
     o.fontSize = 10
     o.fontName = DEFAULT_FONT
+    o.palette = "classic"
     DefaultOpts = o
 End Function
 
@@ -1185,6 +1199,7 @@ Private Sub SaveChart(ByVal grp As Shape, g As Variant, o As ChartOpts)
     grp.Tags.Add "AFATO", CStr(o.arrowTo)
     grp.Tags.Add "AFFS", CStr(o.fontSize)
     grp.Tags.Add "AFFONT", o.fontName
+    grp.Tags.Add "AFPALETTE", o.palette
     SetLongTag grp, "AFGRID", SerializeGrid(g)
 End Sub
 
@@ -1195,7 +1210,7 @@ End Function
 
 Private Function LoadOpts(ByVal shp As Shape) As ChartOpts
     Dim o As ChartOpts
-    o = DefaultOpts(shp.Tags("AFTYPE"))
+    o = DefaultOpts(LCase$(shp.Tags("AFTYPE")))
     o.width = shp.Width
     o.height = shp.Height
     o.labels = (shp.Tags("AFLABELS") <> "0")
@@ -1204,11 +1219,16 @@ Private Function LoadOpts(ByVal shp As Shape) As ChartOpts
     If shp.Tags("AFDEC") <> "" Then o.decimals = Val(shp.Tags("AFDEC"))
     o.prefix = Unbracket(shp.Tags("AFPREFIX"))
     o.suffix = Unbracket(shp.Tags("AFSUFFIX"))
-    If shp.Tags("AFARROW") <> "" Then o.arrowMode = shp.Tags("AFARROW")
+    If shp.Tags("AFARROW") <> "" Then o.arrowMode = LCase$(shp.Tags("AFARROW"))
     If shp.Tags("AFAFROM") <> "" Then o.arrowFrom = Val(shp.Tags("AFAFROM"))
     If shp.Tags("AFATO") <> "" Then o.arrowTo = Val(shp.Tags("AFATO"))
     If shp.Tags("AFFS") <> "" Then o.fontSize = Val(shp.Tags("AFFS"))
     If shp.Tags("AFFONT") <> "" Then o.fontName = shp.Tags("AFFONT")
+    If StrComp(o.fontName, DEFAULT_FONT, vbTextCompare) = 0 Then o.fontName = DEFAULT_FONT
+    Select Case LCase$(shp.Tags("AFPALETTE"))
+        Case "forest": o.palette = "forest"
+        Case "monochrome": o.palette = "monochrome"
+    End Select
     LoadOpts = o
 End Function
 
@@ -1278,6 +1298,7 @@ Private Function DrawChart(ByVal sld As Slide, g As Variant, o As ChartOpts, ByV
     gW = o.width
     gH = o.height
     gFont = o.fontName
+    gPalette = PaletteColors(o.palette)
     gCount = 0
     gPrefix = "AF" & Format$(Now, "hhnnss") & Int(Rnd * 100000) & "_"
 
@@ -1451,6 +1472,26 @@ Private Sub ChangeOpt(ByVal what As String)
             o.suffix = Trim$(s)
         Case "font"
             If o.fontName = DEFAULT_FONT Then o.fontName = "Calibri" Else o.fontName = DEFAULT_FONT
+        Case "classic", "forest", "monochrome"
+            o.palette = what
+        Case "copyStyle"
+            gCopiedStyle = o
+            gHasCopiedStyle = True
+            MsgBox "Style copied. Select another chart and choose Apply copied style.", vbInformation, "ChartForge"
+            Exit Sub
+        Case "applyStyle"
+            If Not gHasCopiedStyle Then
+                MsgBox "Choose Copy chart style on a source chart first.", vbInformation, "ChartForge"
+                Exit Sub
+            End If
+            o.palette = gCopiedStyle.palette
+            o.fontName = gCopiedStyle.fontName
+            o.labels = gCopiedStyle.labels
+            o.totals = gCopiedStyle.totals
+            o.legend = gCopiedStyle.legend
+            o.decimals = gCopiedStyle.decimals
+            o.prefix = gCopiedStyle.prefix
+            o.suffix = gCopiedStyle.suffix
     End Select
     RedrawChart shp, LoadGrid(shp), o
     Exit Sub
@@ -1461,6 +1502,79 @@ End Sub
 ' ========================================================================
 ' Ribbon callbacks
 ' ========================================================================
+
+Public Sub AF_ChartLibrary(control As IRibbonControl)
+    Dim pres As Presentation, source As Slide, library As Slide, title As Shape, chart As Shape
+    Dim types As Variant, t As String, o As ChartOpts, i As Long, msg As String
+    Dim margin As Double, gap As Double, titleH As Double, w As Double, h As Double
+    Dim x As Double, y As Double, scale As Double
+
+    On Error GoTo Fail
+    Set source = CurrentSlide()
+    Set pres = ActivePresentation
+    scale = Mn(pres.PageSetup.SlideWidth / 720, pres.PageSetup.SlideHeight / 405)
+    margin = 18 * scale
+    gap = 14 * scale
+    titleH = 20 * scale
+    w = (pres.PageSetup.SlideWidth - 2 * margin - 2 * gap) / 3
+    h = (pres.PageSetup.SlideHeight - 2 * margin - gap) / 2 - titleH
+    types = Array("stacked", "clustered", "percent", "waterfall", "mekko", "gantt")
+
+    Set library = pres.Slides.Add(source.SlideIndex + 1, ppLayoutBlank)
+    library.FollowMasterBackground = msoFalse
+    library.Background.Fill.Solid
+    library.Background.Fill.ForeColor.RGB = RGBHex(WHITE)
+    library.DisplayMasterShapes = msoFalse
+    For i = LBound(types) To UBound(types)
+        t = types(i)
+        x = margin + (i Mod 3) * (w + gap)
+        y = margin + (i \ 3) * (h + titleH + gap)
+        Set title = library.Shapes.AddTextbox(msoTextOrientationHorizontal, x, y, w, titleH)
+        With title.TextFrame
+            .MarginLeft = 0
+            .MarginTop = 0
+            With .TextRange
+                .Text = TypeLabel(t)
+                .Font.Name = DEFAULT_FONT
+                .Font.Size = 14 * scale
+                .Font.Bold = msoTrue
+                .Font.Color.RGB = RGBHex(BLACK)
+            End With
+        End With
+        o = DefaultOpts(t)
+        o.width = w
+        o.height = h
+        o.fontSize = Mn(10, 8 * scale)
+        Set chart = DrawChart(library, SampleGrid(t), o, x, y + titleH)
+    Next
+    ActiveWindow.View.GotoSlide library.SlideIndex
+    Exit Sub
+Fail:
+    msg = Err.Description
+    On Error Resume Next
+    If Not library Is Nothing Then library.Delete
+    MsgBox msg, vbExclamation, "ChartForge"
+End Sub
+
+Public Sub AF_ClassicPalette(control As IRibbonControl)
+    ChangeOpt "classic"
+End Sub
+
+Public Sub AF_ForestPalette(control As IRibbonControl)
+    ChangeOpt "forest"
+End Sub
+
+Public Sub AF_MonochromePalette(control As IRibbonControl)
+    ChangeOpt "monochrome"
+End Sub
+
+Public Sub AF_CopyStyle(control As IRibbonControl)
+    ChangeOpt "copyStyle"
+End Sub
+
+Public Sub AF_ApplyStyle(control As IRibbonControl)
+    ChangeOpt "applyStyle"
+End Sub
 
 Public Sub AF_Stacked(control As IRibbonControl)
     RunType "stacked"
@@ -1508,7 +1622,7 @@ Public Sub AF_Update(control As IRibbonControl)
     Set shp = SelectedShape()
     If shp Is Nothing Then GoTo NothingSelected
     If shp.HasTable Then
-        t = shp.Tags("AFSHEET")
+        t = LCase$(shp.Tags("AFSHEET"))
         If t = "" Then t = "stacked"
         BuildFromSheet shp, t
         Exit Sub
